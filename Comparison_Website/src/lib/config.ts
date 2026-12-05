@@ -7,6 +7,12 @@
  */
 export const PROMPT_COUNT = 10;
 
+/** Number of people grading. Used to show each grader's share of the work. */
+export const GRADERS = 3;
+
+/** Each pair is judged by exactly this many different graders, then retired from voting. */
+export const VOTES_PER_PAIR = 2;
+
 export const MODELS: Record<string, string> = {
   // Order sets chart colors: slot 1 blue, slot 2 orange (matches Claude's brand), slot 3 aqua.
   "gpt-6-1-sol": "GPT 6.1 Sol",

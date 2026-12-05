@@ -1,0 +1,35 @@
+# ── Secrets: never commit these (applies to every folder in the repo) ──
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+id_rsa*
+id_ed25519*
+credentials*.json
+service-account*.json
+*secret*.json
+.modal.toml
+.npmrc
+.netrc
+
+# Platform / CLI state (can contain project ids and tokens)
+.vercel/
+.supabase/
+supabase/.temp/
+supabase/.branches/
+
+# OS / editor noise
+.DS_Store
+Thumbs.db
+.idea/
+*.swp
+
+# Dependencies & build output
+node_modules/
+__pycache__/
+*.pyc
+.venv/
+venv/

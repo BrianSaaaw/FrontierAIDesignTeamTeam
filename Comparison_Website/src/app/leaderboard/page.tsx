@@ -2,7 +2,7 @@ import Link from "next/link";
 import { getVoter } from "@/lib/auth";
 import { computeLeaderboard, type RatedRow } from "@/lib/leaderboard";
 import { MIN_COMPARISONS_FOR_CHART, BT_MAX_ITER, BT_TOLERANCE } from "@/lib/bt";
-import { conditionKey, modelLabel, skillLabel } from "@/lib/config";
+import { conditionKey, GRADERS, VOTES_PER_PAIR, modelLabel, skillLabel } from "@/lib/config";
 import Scatter, { type ScatterPoint } from "./Scatter";
 import { ModelName } from "./ModelLogo";
 import { fmtTime, fmtUsd } from "@/lib/format";
@@ -144,27 +144,38 @@ export default async function LeaderboardPage({ searchParams }: { searchParams: 
 
       {/* 0. Voting progress for the team */}
       <Card title="Voting coverage"
-        sub={<>Every same-prompt pair gets judged once before any pair is shown again. Pairs on screen are reserved for that person, so teammates never get the same pair at the same time.</>}>
+        sub={<>Every same-prompt pair is judged by exactly {VOTES_PER_PAIR} different graders, then retired. Every pair gets its first vote before any gets a second, and a pair on screen is reserved, so two graders are never on the same pair at once.</>}>
         {(() => {
           const cv = lb.coverage;
-          const frac = cv.totalPairs ? cv.coveredPairs / cv.totalPairs : 0;
+          const frac = cv.votesNeeded ? cv.votesTowardTarget / cv.votesNeeded : 0;
+          const perGrader = Math.ceil(cv.votesNeeded / GRADERS);
           return (
             <div className="space-y-3">
               <div className="flex flex-wrap items-baseline gap-x-3 text-sm">
                 <span className="text-2xl font-semibold">{pct(frac)}</span>
                 <span className="text-ink-2 tnum">
-                  {cv.coveredPairs.toLocaleString()} of {cv.totalPairs.toLocaleString()} pairs judged at least once
-                  {cv.completedPasses > 0 && <> · {cv.completedPasses} full pass{cv.completedPasses > 1 ? "es" : ""} complete</>}
+                  {cv.votesTowardTarget.toLocaleString()} of {cv.votesNeeded.toLocaleString()} votes
+                  ({cv.totalPairs.toLocaleString()} pairs × {VOTES_PER_PAIR} graders)
+                  · {cv.fullPairs.toLocaleString()} pairs done · {cv.coveredPairs.toLocaleString()} have at least one vote
                 </span>
               </div>
               <div className="h-3 rounded-full overflow-hidden" style={{ background: "var(--grid)" }}
-                role="meter" aria-valuemin={0} aria-valuemax={cv.totalPairs} aria-valuenow={cv.coveredPairs} aria-label="Pairs judged">
+                role="meter" aria-valuemin={0} aria-valuemax={cv.votesNeeded} aria-valuenow={cv.votesTowardTarget} aria-label="Votes toward target">
                 <div className="h-full rounded-full" style={{ width: `${frac * 100}%`, background: "var(--accent)" }} />
               </div>
+              <p className="text-sm text-ink-2 tnum">
+                {GRADERS} graders: about <span className="text-ink font-medium">{perGrader.toLocaleString()} votes each</span> finishes the study.
+                {cv.agreement.rate !== null && (
+                  <> Grader agreement: <span className="text-ink font-medium">{pct(cv.agreement.rate)}</span> of {cv.agreement.pairs.toLocaleString()} double-judged pairs got the same pick from both graders (50% would be chance).</>
+                )}
+              </p>
               {signedIn && cv.perVoter.length > 0 && (
                 <ul className="flex flex-wrap gap-x-5 gap-y-1 text-sm text-ink-2 tnum">
                   {cv.perVoter.map((p) => (
-                    <li key={p.voter}><span className="text-ink">{p.voter}</span> {p.votes.toLocaleString()} votes</li>
+                    <li key={p.voter}>
+                      <span className="text-ink">{p.voter}</span> {p.votes.toLocaleString()} / {perGrader.toLocaleString()}
+                      {p.votes >= perGrader && " ✓"}
+                    </li>
                   ))}
                 </ul>
               )}

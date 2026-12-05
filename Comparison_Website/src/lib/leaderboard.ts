@@ -8,7 +8,7 @@ import {
   type BTItem,
   type Comparison,
 } from "./bt";
-import { MODELS, SKILLS, conditionKey, orderBy } from "./config";
+import { MODELS, SKILLS, VOTES_PER_PAIR, conditionKey, orderBy } from "./config";
 import { getGenerations, getVotes, type Generation } from "./data";
 
 export interface RatedRow extends BTItem {
@@ -40,7 +40,12 @@ export interface Leaderboard {
   coverage: {
     totalPairs: number;      // every same-prompt pair of working sites
     coveredPairs: number;    // pairs with at least one vote
+    fullPairs: number;       // pairs judged by VOTES_PER_PAIR different graders (done)
+    votesNeeded: number;     // totalPairs × VOTES_PER_PAIR
+    votesTowardTarget: number; // votes that count toward that target (max VOTES_PER_PAIR per pair)
     completedPasses: number; // how many times EVERY pair has been judged
+    /** Of pairs with 2 votes: how often both graders picked the same site (inter-rater agreement). */
+    agreement: { pairs: number; agreed: number; rate: number | null };
     perVoter: { voter: string; votes: number }[];
   };
   models: string[];
@@ -63,26 +68,43 @@ export interface LeaderboardOptions {
   bootstrapRounds?: number;
 }
 
-function coverageOf(gens: Generation[], votes: { gen_a: string; gen_b: string; voter: string }[]) {
+function coverageOf(gens: Generation[], votes: { gen_a: string; gen_b: string; voter: string; winner: string; created_at: string }[]) {
   const key = (x: string, y: string) => (x < y ? `${x}:${y}` : `${y}:${x}`);
-  const counts = new Map<string, number>();
-  for (const v of votes) counts.set(key(v.gen_a, v.gen_b), (counts.get(key(v.gen_a, v.gen_b)) ?? 0) + 1);
+  // Votes per pair, oldest first, so "the 2 graders" are the first two votes.
+  const byPair = new Map<string, typeof votes>();
+  for (const v of [...votes].sort((a, b) => a.created_at.localeCompare(b.created_at))) {
+    const k = key(v.gen_a, v.gen_b);
+    byPair.set(k, [...(byPair.get(k) ?? []), v]);
+  }
   const byPrompt = new Map<string, string[]>();
   for (const g of gens) if (g.status === "ok") byPrompt.set(g.prompt_id, [...(byPrompt.get(g.prompt_id) ?? []), g.id]);
-  let totalPairs = 0, coveredPairs = 0, completedPasses = Infinity;
+  let totalPairs = 0, coveredPairs = 0, fullPairs = 0, votesTowardTarget = 0, completedPasses = Infinity;
+  let agreePairs = 0, agreed = 0;
+  const winnerOf = (v: (typeof votes)[number]) => (v.winner === "a" ? v.gen_a : v.winner === "b" ? v.gen_b : null);
   for (const ids of byPrompt.values())
     for (let i = 0; i < ids.length; i++)
       for (let j = i + 1; j < ids.length; j++) {
-        const c = counts.get(key(ids[i], ids[j])) ?? 0;
+        const list = byPair.get(key(ids[i], ids[j])) ?? [];
+        const c = list.length;
         totalPairs++;
         if (c > 0) coveredPairs++;
+        if (c >= VOTES_PER_PAIR) fullPairs++;
+        votesTowardTarget += Math.min(c, VOTES_PER_PAIR);
         completedPasses = Math.min(completedPasses, c);
+        if (c >= 2) {
+          const [w1, w2] = [winnerOf(list[0]), winnerOf(list[1])];
+          if (w1 && w2) { agreePairs++; if (w1 === w2) agreed++; }
+        }
       }
   const perVoter = new Map<string, number>();
   for (const v of votes) perVoter.set(v.voter, (perVoter.get(v.voter) ?? 0) + 1);
   return {
     totalPairs,
     coveredPairs,
+    fullPairs,
+    votesNeeded: totalPairs * VOTES_PER_PAIR,
+    votesTowardTarget,
+    agreement: { pairs: agreePairs, agreed, rate: agreePairs ? agreed / agreePairs : null },
     completedPasses: totalPairs ? completedPasses : 0,
     perVoter: [...perVoter].map(([voter, n]) => ({ voter, votes: n })).sort((a, b) => b.votes - a.votes),
   };

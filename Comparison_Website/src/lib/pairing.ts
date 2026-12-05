@@ -1,6 +1,7 @@
 import "server-only";
 import { getGenerations, getVotes, siteUrl, type Generation } from "./data";
 import { db } from "./supabase";
+import { VOTES_PER_PAIR } from "./config";
 
 export const pairKey = (x: string, y: string) => (x < y ? `${x}:${y}` : `${y}:${x}`);
 
@@ -21,7 +22,9 @@ export type PickResult = PairPayload | { done: true } | { busy: true };
  *  - both sites come from the SAME prompt (so prompt difficulty cancels out),
  *  - skip pairs this voter already judged, and pairs currently reserved by a teammate,
  *  - take a pair with the fewest votes so far: every pair gets its 1st vote before
- *    any pair gets a 2nd (full coverage first, then repeat passes),
+ *    any pair gets a 2nd,
+ *  - stop at VOTES_PER_PAIR (2): each pair is judged by exactly 2 different graders,
+ *    because a grader never sees the same pair twice and a pair on screen is reserved,
  *  - reserve it for this voter atomically (claim_pair in the DB), so two people asking
  *    at the same instant never get the same pair,
  *  - random tie-break and random left/right placement.
@@ -50,6 +53,8 @@ export async function pickPair(voter: string, exclude: Set<string>): Promise<Pic
       for (let j = i + 1; j < list.length; j++) {
         const key = pairKey(list[i].id, list[j].id);
         if (exclude.has(key) || seenByVoter.has(key)) continue;
+        // Retired: already judged by the target number of different graders.
+        if ((counts.get(key) ?? 0) >= VOTES_PER_PAIR) continue;
         if (heldByOthers.has(key)) { blockedByTeammates++; continue; }
         candidates.push({ a: list[i], b: list[j], key, count: counts.get(key) ?? 0, r: Math.random() });
       }

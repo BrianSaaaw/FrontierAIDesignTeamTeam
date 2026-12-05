@@ -15,7 +15,8 @@ export function makeSessionToken(name: string) {
 }
 
 export function checkPasscode(passcode: string) {
-  const expected = process.env.ARENA_PASSCODE ?? "";
+  // Tolerate how the value was pasted into Vercel/.env: surrounding whitespace or quotes.
+  const expected = (process.env.ARENA_PASSCODE ?? "").trim().replace(/^(["'])(.*)\1$/, "$2");
   const a = Buffer.from(passcode);
   const b = Buffer.from(expected);
   return expected.length > 0 && a.length === b.length && crypto.timingSafeEqual(a, b);
