@@ -9,8 +9,22 @@ const TYPES: Record<string, string> = {
   mp4: "video/mp4", webm: "video/webm", txt: "text/plain; charset=utf-8",
 };
 
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+// generation id → storage folder. Cached per server instance; folders never change.
+const folderCache = new Map<string, string>();
+async function folderFor(id: string): Promise<string | null> {
+  if (folderCache.has(id)) return folderCache.get(id)!;
+  const { data } = await db().from("generations").select("path").eq("id", id).maybeSingle();
+  if (!data) return null;
+  folderCache.set(id, data.path);
+  return data.path;
+}
+
 /**
  * Serves a generated site's files from the private Supabase bucket.
+ * URLs are /s/<generation id>/<file>: the id is random, so the address
+ * never reveals which model or skill made the site (voting stays blind).
  * Supabase serves .html as text/plain, so we proxy it with the right type.
  * Every HTML response carries a CSP sandbox (scripts allowed, no same-origin),
  * so AI-written JS can't read arena cookies or call /api/vote, even when opened directly.
@@ -21,7 +35,12 @@ export async function GET(_req: Request, { params }: { params: Promise<{ path: s
   if (!path?.length || path.some((seg) => seg === ".." || seg === "." || seg.includes("\\")))
     return new Response("Bad path", { status: 400 });
 
-  let file = path.map(decodeURIComponent).join("/");
+  const [id, ...rest] = path.map(decodeURIComponent);
+  if (!UUID.test(id)) return new Response("Not found", { status: 404 });
+  const folder = await folderFor(id);
+  if (!folder) return new Response("Not found", { status: 404 });
+
+  let file = [folder, ...rest].join("/");
   if (!/\.[a-z0-9]+$/i.test(file)) file = `${file.replace(/\/$/, "")}/index.html`;
 
   const { data, error } = await db().storage.from(SITES_BUCKET).download(file);

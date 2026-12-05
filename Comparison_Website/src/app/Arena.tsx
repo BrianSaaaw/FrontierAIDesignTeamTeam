@@ -2,7 +2,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import ScaledFrame from "./ScaledFrame";
-import { modelLabel, skillLabel } from "@/lib/config";
 
 interface Pair {
   key: string;
@@ -11,10 +10,9 @@ interface Pair {
   b: { id: string; url: string };
 }
 type Winner = "a" | "b"; // forced choice
-type Reveal = { a: { model: string; skill: string }; b: { model: string; skill: string }; winner: Winner };
 
-const DEVICE = { desktop: 1440, mobile: 390 } as const;
-type Viewport = keyof typeof DEVICE;
+/** Every site is judged at a standard desktop width (1440px), scaled to fit its pane. */
+const DESKTOP_WIDTH = 1440;
 
 async function fetchPair(exclude: string[]): Promise<Pair | null> {
   const res = await fetch(`/api/pair?exclude=${encodeURIComponent(exclude.join(","))}`, { cache: "no-store" });
@@ -29,9 +27,8 @@ export default function Arena({ voter }: { voter: string }) {
   const [next, setNext] = useState<Pair | null>(null);
   const [done, setDone] = useState(false);
   const [loaded, setLoaded] = useState<Record<string, true>>({});
-  const [reveal, setReveal] = useState<Reveal | null>(null);
-  const [viewport, setViewport] = useState<Viewport>("desktop");
   const [expanded, setExpanded] = useState<"a" | "b" | null>(null);
+  const [showBrief, setShowBrief] = useState(false); // stays open across matchups once a voter opens it
   const [count, setCount] = useState(0);
   const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState(false);
@@ -67,7 +64,6 @@ export default function Arena({ voter }: { voter: string }) {
   }, [prefetchNext]);
 
   const advance = useCallback(async () => {
-    setReveal(null);
     setExpanded(null);
     shownAt.current = null;
     const exclude = recent.current.slice(-20);
@@ -93,7 +89,7 @@ export default function Arena({ voter }: { voter: string }) {
 
   const vote = useCallback(
     async (winner: Winner) => {
-      if (!current || !ready || reveal || submitting) return;
+      if (!current || !ready || submitting) return;
       setSubmitting(true);
       setError("");
       try {
@@ -105,42 +101,36 @@ export default function Arena({ voter }: { voter: string }) {
             b: current.b.id,
             winner,
             msToDecide: shownAt.current === null ? null : performance.now() - shownAt.current,
-            viewport,
+            viewport: "desktop",
           }),
         });
         const data = await res.json();
         if (!res.ok) throw new Error(data.error ?? "Vote failed");
         recent.current.push(current.key);
         setCount((c) => c + 1);
-        setReveal({ ...data.reveal, winner });
+        // Fully blind: no reveal of model/skill, go straight to the next matchup.
+        await advance();
       } catch (e) {
         setError((e as Error).message);
       } finally {
         setSubmitting(false);
       }
     },
-    [current, ready, reveal, submitting, viewport],
+    [current, ready, submitting, advance],
   );
 
-  // Keyboard: A / ← left, B / → right, Enter/Space next, Esc close. Forced choice: no tie option.
+  // Keyboard: A / ← left, B / → right, Esc close. Forced choice, fully blind.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      if (e.metaKey || e.ctrlKey || e.altKey || e.repeat) return; // held keys never cast extra votes
       const k = e.key.toLowerCase();
       if (expanded && k === "escape") return setExpanded(null);
-      if (reveal) {
-        if (k === "enter" || k === " ") {
-          e.preventDefault();
-          advance();
-        }
-        return;
-      }
       if (k === "a" || k === "arrowleft") vote("a");
       else if (k === "b" || k === "arrowright") vote("b");
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [vote, advance, reveal, expanded]);
+  }, [vote, expanded]);
 
   const markLoaded = (key: string) => setLoaded((l) => (l[key] ? l : { ...l, [key]: true }));
   // Mount the current pair and the prefetched next pair; the next one stays hidden
@@ -156,23 +146,26 @@ export default function Arena({ voter }: { voter: string }) {
     <main className="h-dvh flex flex-col">
       <header className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-2 border-b border-line bg-surface">
         <span className="font-semibold">Design Arena</span>
-        <p className="flex-1 min-w-0 text-sm text-ink-2 truncate" title={current?.prompt.text}>
-          {current ? <>Prompt: <span className="text-ink">{current.prompt.text || current.prompt.id}</span></> : " "}
+        <p className="flex-1 min-w-0 text-sm text-ink-2 truncate">
+          {current ? <>Prompt: <span className="text-ink">{current.prompt.text.split("\n")[0] || current.prompt.id}</span></> : " "}
         </p>
-        <div className="flex rounded-md border border-line text-sm overflow-hidden" role="group" aria-label="Viewport">
-          {(Object.keys(DEVICE) as Viewport[]).map((v) => (
-            <button key={v} onClick={() => setViewport(v)} aria-pressed={viewport === v}
-              className={`px-3 py-1 capitalize ${viewport === v ? "bg-accent text-white" : "text-ink-2 hover:bg-page"}`}>
-              {v}
-            </button>
-          ))}
-        </div>
+        {current && (
+          <button onClick={() => setShowBrief((v) => !v)} aria-expanded={showBrief}
+            className="text-sm rounded-md border border-line px-2 py-0.5 text-ink-2 hover:bg-page">
+            {showBrief ? "Hide brief" : "Brief"}
+          </button>
+        )}
         <span className="text-sm text-ink-2 tnum">{count} votes this session</span>
         <Link href="/leaderboard" className="text-sm text-accent hover:underline">Leaderboard</Link>
         <button onClick={signOut} className="text-sm text-muted hover:text-ink" title={`Signed in as ${voter}`}>
           Sign out
         </button>
       </header>
+      {showBrief && current && (
+        <div className="border-b border-line bg-surface px-4 py-3 max-h-[40vh] overflow-y-auto">
+          <p className="text-sm text-ink whitespace-pre-line max-w-4xl leading-relaxed">{current.prompt.text}</p>
+        </div>
+      )}
 
       <section className="relative flex-1 min-h-0">
         {done && (
@@ -190,23 +183,16 @@ export default function Arena({ voter }: { voter: string }) {
           return (
             <div key={p.key} className={`absolute inset-0 grid grid-cols-1 md:grid-cols-2 gap-3 p-3 ${hidden ? "invisible" : ""}`} aria-hidden={hidden}>
               {(["a", "b"] as const).map((side) => {
-                const r = !hidden && reveal ? reveal[side] : null;
-                const won = !hidden && reveal && reveal.winner === side;
                 return (
                   <div key={side}
-                    className={`relative rounded-lg border bg-surface overflow-hidden min-h-[40vh] ${won ? "border-accent ring-2 ring-accent" : "border-line"}`}>
-                    <ScaledFrame src={p[side].url} deviceWidth={DEVICE[viewport]} title={`Site ${side.toUpperCase()}`}
+                    className={`relative rounded-lg border bg-surface overflow-hidden min-h-[40vh] border-line`}>
+                    <ScaledFrame src={p[side].url} deviceWidth={DESKTOP_WIDTH} title={`Site ${side.toUpperCase()}`}
                       onLoad={() => markLoaded(`${p.key}:${side}`)} />
                     {!loaded[`${p.key}:${side}`] && (
                       <div className="absolute inset-0 grid place-items-center text-muted text-sm bg-surface">Loading…</div>
                     )}
                     <div className="absolute top-2 left-2 flex gap-2">
                       <span className="rounded bg-ink text-page text-xs font-semibold px-2 py-1">{side.toUpperCase()}</span>
-                      {r && (
-                        <span className="rounded bg-ink text-page text-xs px-2 py-1">
-                          {modelLabel(r.model)} · {skillLabel(r.skill)}
-                        </span>
-                      )}
                     </div>
                     {!hidden && (
                       <button onClick={() => setExpanded(side)}
@@ -233,7 +219,7 @@ export default function Arena({ voter }: { voter: string }) {
               </div>
             </div>
             <div className="relative flex-1">
-              <ScaledFrame key={expanded} src={current[expanded].url} deviceWidth={DEVICE[viewport]} title={`Site ${expanded}`} />
+              <ScaledFrame key={expanded} src={current[expanded].url} deviceWidth={DESKTOP_WIDTH} title={`Site ${expanded}`} />
             </div>
           </div>
         )}
@@ -241,13 +227,7 @@ export default function Arena({ voter }: { voter: string }) {
 
       <footer className="border-t border-line bg-surface px-4 py-3">
         {error && <p className="text-sm text-center mb-2" role="alert">⚠ {error}</p>}
-        {reveal ? (
-          <div className="flex justify-center">
-            <button onClick={advance} className="rounded-md bg-accent text-white px-6 py-2 font-medium">
-              Next matchup <span className="opacity-70 text-sm">(Enter)</span>
-            </button>
-          </div>
-        ) : (
+        {(
           <>
           <p className="text-center font-medium mb-2">Which project would you be more likely to deliver to a client?</p>
           <div className="grid grid-cols-2 gap-3 max-w-xl mx-auto">

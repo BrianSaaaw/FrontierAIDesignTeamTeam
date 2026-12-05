@@ -30,8 +30,7 @@ export default function Login() {
           <h1 className="text-xl font-semibold">Design Arena</h1>
           <p className="text-sm text-ink-2 mt-1">
             You&apos;ll see two websites built from the same prompt. Pick the one you would be more likely to
-            deliver to a client. You won&apos;t see
-            which model or skill made each site until after you vote.
+            deliver to a client. Voting is fully blind: you never see which model or skill made either site.
           </p>
         </div>
         <label className="block text-sm">

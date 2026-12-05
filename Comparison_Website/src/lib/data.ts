@@ -49,4 +49,5 @@ export const getVotes = () =>
 
 export const getPrompts = () => fetchAll<{ id: string; text: string; category: string | null }>("prompts", "id,text,category");
 
-export const siteUrl = (g: Pick<Generation, "path">) => `/s/${g.path}/index.html`;
+/** Opaque URL: only the random generation id, so the address never reveals model or skill. */
+export const siteUrl = (g: Pick<Generation, "id">) => `/s/${g.id}/index.html`;

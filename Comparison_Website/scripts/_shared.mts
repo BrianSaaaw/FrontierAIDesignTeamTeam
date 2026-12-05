@@ -45,3 +45,30 @@ export async function mapLimit<T>(items: T[], limit: number, fn: (x: T) => Promi
     while (i < items.length) await fn(items[i++]);
   }));
 }
+
+/** Minimal RFC-4180 CSV parser (quoted fields, escaped quotes, CRLF). */
+export function parseCsv(src: string): string[][] {
+  const rows: string[][] = [];
+  let row: string[] = [], cell = "", q = false;
+  for (let i = 0; i < src.length; i++) {
+    const c = src[i];
+    if (q) {
+      if (c === '"' && src[i + 1] === '"') { cell += '"'; i++; }
+      else if (c === '"') q = false;
+      else cell += c;
+    } else if (c === '"') q = true;
+    else if (c === ",") { row.push(cell); cell = ""; }
+    else if (c === "\n" || c === "\r") {
+      if (c === "\r" && src[i + 1] === "\n") i++;
+      row.push(cell); rows.push(row); row = []; cell = "";
+    } else cell += c;
+  }
+  if (cell || row.length) { row.push(cell); rows.push(row); }
+  return rows.filter((r) => r.some((x) => x.trim()));
+}
+
+/** CSV → array of objects keyed by header. */
+export function readCsvObjects(src: string): Record<string, string>[] {
+  const [header, ...rows] = parseCsv(src.replace(/^﻿/, ""));
+  return rows.map((r) => Object.fromEntries(header.map((h, i) => [h.trim(), (r[i] ?? "").trim()])));
+}

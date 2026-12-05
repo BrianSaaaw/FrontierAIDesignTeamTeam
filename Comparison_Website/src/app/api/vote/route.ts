@@ -6,7 +6,7 @@ import { pairKey, releasePair } from "@/lib/pairing";
 // Forced choice: the only valid answers are A or B.
 const WINNERS = new Set(["a", "b"]);
 
-/** POST /api/vote {a, b, winner, msToDecide, viewport} → reveals which model+skill made each side. */
+/** POST /api/vote {a, b, winner, msToDecide, viewport} → {ok:true}. Fully blind: never returns model/skill. */
 export async function POST(req: Request) {
   const voter = await getVoter();
   if (!voter) return NextResponse.json({ error: "Not signed in" }, { status: 401 });
@@ -39,7 +39,5 @@ export async function POST(req: Request) {
   if (insErr) return NextResponse.json({ error: insErr.message }, { status: 500 });
   await releasePair(pairKey(A.id, B.id));
 
-  return NextResponse.json({
-    reveal: { a: { model: A.model, skill: A.skill }, b: { model: B.model, skill: B.skill } },
-  });
+  return NextResponse.json({ ok: true });
 }

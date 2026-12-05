@@ -1,12 +1,12 @@
 /**
  * Demo data so the whole arena can be tested before the real sites exist.
- *   npm run demo                 → 20 demo prompts × 4 models × 4 skills = 320 placeholder sites
+ *   npm run demo                 → 10 demo prompts × 3 models × 4 skill conditions = 120 placeholder sites
  *   npm run demo -- --votes 3000 → also simulate 3000 votes from a known "true" ranking and
  *                                  check the Bradley-Terry fit recovers it
  *   npm run demo -- --reset      → delete ONLY the demo prompts/sites/votes (ids start with "demo-")
  */
 import { supabase, uploadFile, mapLimit, BUCKET } from "./_shared.mts";
-import { MODELS, SKILLS, conditionKey } from "../src/lib/config";
+import { MODELS, SKILLS, PROMPT_COUNT, conditionKey } from "../src/lib/config";
 import { bradleyTerry, type Comparison, type Winner } from "../src/lib/bt";
 
 const args = process.argv.slice(2);
@@ -14,11 +14,14 @@ const flag = (name: string) => { const i = args.indexOf(name); return i >= 0 ? a
 
 const models = Object.keys(MODELS);
 const skills = Object.keys(SKILLS);
-const prompts = Array.from({ length: 20 }, (_, i) => `demo-${String(i + 1).padStart(2, "0")}`);
+const prompts = Array.from({ length: PROMPT_COUNT }, (_, i) => `demo-${String(i + 1).padStart(2, "0")}`);
 // Hidden "truth" for the simulation: the model matters a lot, the skill a little.
-const MODEL_TRUTH = [160, 90, -60, -190];
+// Order follows MODELS in config: GPT 6.1 Sol, Claude Opus 5.5, Inkling 2 Small.
+const MODEL_TRUTH = [30, 140, -170];
+const MODEL_COST = [0.45, 1.0, 0.15];   // demo-only $ per site (Inkling runs on Modal credits)
+const MODEL_TIME = [170, 240, 330];     // demo-only seconds per site
 const SKILL_TRUTH = [-50, 40, 15, -5];
-const truth = (m: number, s: number) => MODEL_TRUTH[m % 4] + SKILL_TRUTH[s % 4];
+const truth = (m: number, s: number) => MODEL_TRUTH[m % MODEL_TRUTH.length] + SKILL_TRUTH[s % 4];
 
 if (args.includes("--reset")) {
   const { data: gens } = await supabase.from("generations").select("id,path").like("prompt_id", "demo-%");
@@ -64,9 +67,9 @@ await mapLimit(jobs, 8, async ({ p, m, s }) => {
   await uploadFile(`${prefix}/index.html`, demoHtml(p, m, s));
   const { error } = await supabase.from("generations").upsert({
     prompt_id: p, model: models[m], skill: skills[s], path: prefix, status: "ok",
-    cost_usd: +(0.1 + (3 - m) * 0.3 + Math.random() * 0.2).toFixed(3),
+    cost_usd: +((MODEL_COST[m % 3] * (0.85 + Math.random() * 0.3)) * [1, 1.15, 1.1, 1.3][s % 4]).toFixed(3),
     tokens_in: 20000 + Math.round(Math.random() * 5000), tokens_out: 8000 + Math.round(Math.random() * 4000),
-    build_seconds: Math.round(120 + m * 60 + Math.random() * 90),
+    build_seconds: Math.round((MODEL_TIME[m % 3] * (0.8 + Math.random() * 0.4)) * [1, 1.2, 1.15, 1.4][s % 4]),
     receipt: { demo: true },
   }, { onConflict: "prompt_id,model,skill" });
   if (error) throw new Error(error.message);

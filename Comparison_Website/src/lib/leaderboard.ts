@@ -27,7 +27,16 @@ export interface ConditionRow extends RatedRow {
 
 export interface Leaderboard {
   computedAt: string;
-  totals: { votes: number; voters: number; sites: number; failed: number };
+  totals: {
+    votes: number; voters: number; sites: number; failed: number;
+    spendUsd: number | null;        // sum of every receipt's cost (incl. failed generations)
+    buildSeconds: number | null;    // sum of every receipt's build time
+  };
+  /** Average cost & build time per site, grouped by model and by skill (from receipts). */
+  spend: {
+    byModel: { key: string; avgCostUsd: number | null; avgBuildSeconds: number | null; sites: number }[];
+    bySkill: { key: string; avgCostUsd: number | null; avgBuildSeconds: number | null; sites: number }[];
+  };
   coverage: {
     totalPairs: number;      // every same-prompt pair of working sites
     coveredPairs: number;    // pairs with at least one vote
@@ -79,6 +88,20 @@ function coverageOf(gens: Generation[], votes: { gen_a: string; gen_b: string; v
   };
 }
 
+const nums = (xs: (number | null)[]) => xs.filter((x): x is number => x !== null).map(Number);
+function sumOf(xs: (number | null)[]) {
+  const v = nums(xs);
+  return v.length ? v.reduce((s, x) => s + x, 0) : null;
+}
+function spendFor(key: string, list: Generation[]) {
+  return {
+    key,
+    avgCostUsd: mean(nums(list.map((g) => g.cost_usd))),
+    avgBuildSeconds: mean(nums(list.map((g) => g.build_seconds))),
+    sites: list.length,
+  };
+}
+
 const mean = (xs: number[]) => (xs.length ? xs.reduce((s, x) => s + x, 0) / xs.length : null);
 
 export async function computeLeaderboard(opts: LeaderboardOptions = {}): Promise<Leaderboard> {
@@ -104,7 +127,7 @@ export async function computeLeaderboard(opts: LeaderboardOptions = {}): Promise
     if (A.skill !== B.skill) skillComps.push({ a: A.skill, b: B.skill, winner: v.winner });
   }
 
-  // Condition level (the 16 model × skill combos) + bootstrap for variance shares.
+  // Condition level (the 12 model × skill combos) + bootstrap for variance shares.
   const condKeys = models.flatMap((m) => skills.map((s) => conditionKey(m, s)));
   const condFit = bradleyTerry(condKeys, condComps);
   const shareSamples: { model: number[]; skill: number[]; interaction: number[] } = { model: [], skill: [], interaction: [] };
@@ -167,6 +190,12 @@ export async function computeLeaderboard(opts: LeaderboardOptions = {}): Promise
       voters: new Set(votes.map((v) => v.voter)).size,
       sites: gens.filter((g) => g.status === "ok").length,
       failed: gens.filter((g) => g.status === "failed").length,
+      spendUsd: sumOf(gens.map((g) => g.cost_usd)),
+      buildSeconds: sumOf(gens.map((g) => g.build_seconds)),
+    },
+    spend: {
+      byModel: models.map((m) => spendFor(m, gens.filter((g) => g.model === m))),
+      bySkill: skills.map((s) => spendFor(s, gens.filter((g) => g.skill === s))),
     },
     coverage: coverageOf(gens, allVotes),
     models,

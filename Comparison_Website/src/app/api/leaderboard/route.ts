@@ -4,13 +4,18 @@ import { computeLeaderboard } from "@/lib/leaderboard";
 
 export const dynamic = "force-dynamic";
 
-/** GET /api/leaderboard?minMs=3000&voter=Clement → full leaderboard JSON (for the write-up / notebooks). */
+/**
+ * GET /api/leaderboard?minMs=3000 → full leaderboard JSON (for the write-up / notebooks).
+ * Public, like the leaderboard page. Voter names (per-person counts, ?voter= filter)
+ * are only available to signed-in teammates.
+ */
 export async function GET(req: Request) {
-  if (!(await getVoter())) return NextResponse.json({ error: "Not signed in" }, { status: 401 });
+  const signedIn = !!(await getVoter());
   const sp = new URL(req.url).searchParams;
   const lb = await computeLeaderboard({
     minMs: Number(sp.get("minMs")) || 0,
-    voter: sp.get("voter") || undefined,
+    voter: signedIn ? sp.get("voter") || undefined : undefined,
   });
+  if (!signedIn) lb.coverage.perVoter = [];
   return NextResponse.json(lb);
 }

@@ -158,7 +158,7 @@ function mulberry32(a: number) {
 }
 
 /**
- * Two-way decomposition of the 16 condition ratings (model × skill grid):
+ * Two-way decomposition of the condition ratings (model × skill grid):
  * how much of the spread in ratings is explained by which model was used, by
  * which skill was used, and by their interaction. Needs a complete grid.
  */
