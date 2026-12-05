@@ -1,4 +1,4 @@
--- Design Arena schema. Paste into Supabase → SQL Editor → Run (once).
+-- Design Battle schema. Paste into Supabase → SQL Editor → Run (once).
 
 create table if not exists prompts (
   id        text primary key,            -- e.g. 'p01'

@@ -1,4 +1,4 @@
-# Design Arena: model × skill
+# Design Battle: model × skill
 
 Blind pairwise voting on AI-generated websites, ranked with the
 [Design Arena](https://www.designarena.ai/about) Bradley-Terry method.

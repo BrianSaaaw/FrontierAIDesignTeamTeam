@@ -6,7 +6,7 @@ import "./globals.css";
 const inter = Inter({ subsets: ["latin"], variable: "--font-inter", display: "swap" });
 
 export const metadata: Metadata = {
-  title: "Design Arena",
+  title: "Design Battle",
   description: "Blind pairwise voting on AI-generated websites: model × skill",
 };
 

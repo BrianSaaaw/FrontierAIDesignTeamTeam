@@ -27,7 +27,7 @@ export default function Login() {
     <main className="min-h-dvh grid place-items-center px-4">
       <form onSubmit={submit} className="w-full max-w-sm rounded-xl border border-line bg-surface p-6 space-y-4">
         <div>
-          <h1 className="text-xl font-semibold">Design Arena</h1>
+          <h1 className="text-xl font-semibold">Design Battle</h1>
           <p className="text-sm text-ink-2 mt-1">
             You&apos;ll see two websites built from the same prompt. Pick the one you would be more likely to
             deliver to a client. Voting is fully blind: you never see which model or skill made either site.
